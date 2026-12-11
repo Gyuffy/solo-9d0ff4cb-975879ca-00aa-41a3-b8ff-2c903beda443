@@ -70,6 +70,10 @@ def main():
     print(f"写入 {good}（{len(image)} 字节，14 个逻辑块，6 个块）")
     print(f"写入 {trunc}（{TRUNC_AT} 字节，在第 4 个块的数据中部截断）")
 
+    # 合包单所需的大逻辑盘 / 96 MiB RAW 重传好包 / 冲突 / 坏 ZIP / 内层截断样本
+    import make_merge_samples
+    make_merge_samples.main()
+
 
 if __name__ == "__main__":
     sys.exit(main())

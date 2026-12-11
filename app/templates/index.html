@@ -31,7 +31,18 @@
 </head>
 <body>
 <div class="wrap">
+  <nav style="display:flex;gap:1rem;align-items:center;padding:.9rem 0 .2rem;flex-wrap:wrap">
+    <span style="font-weight:700;font-size:1.05rem">Android Sparse 工位工具</span>
+    <a href="{{ url_for('index') }}" style="color:#111;font-weight:600;text-decoration:none;border-bottom:3px solid #0b5fff;padding:.3rem .2rem">镜像拆分</a>
+    <a href="{{ url_for('merge_landing') }}" style="color:#0b5fff;font-weight:600;text-decoration:none;padding:.3rem .2rem">合包回传（合包单）</a>
+  </nav>
   <h1>Android Sparse 镜像分片工具</h1>
+
+  <div class="card" style="border-left:4px solid #0b5fff">
+    <strong>分批回传的分片 / ZIP 乱序、含重传，无法验冲突并合回母包？</strong>
+    请使用新增的 <a href="{{ url_for('merge_landing') }}">合包单</a>：分批上传 v1.0 分片或未加密 ZIP，
+    自动块级去重、报冲突块号与分片名、撤片 / 清空，并下载规范化的单份 v1.0 母包。
+  </div>
 
   <div class="card">
     <form method="post" action="{{ url_for('split') }}" enctype="multipart/form-data">

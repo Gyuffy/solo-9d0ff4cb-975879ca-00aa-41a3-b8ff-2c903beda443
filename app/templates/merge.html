@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>合包单 · Android Sparse 分片合并</title>
+<style>
+  body { font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+         margin: 0; background: #f5f6f8; color: #222; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 1rem 3rem; }
+  .topnav { display:flex; gap:1rem; align-items:center; padding: .9rem 0 .2rem; flex-wrap:wrap; }
+  .topnav .brand { font-weight:700; font-size:1.05rem; }
+  .topnav a { color:#0b5fff; text-decoration:none; font-weight:600; padding:.3rem .2rem; }
+  .topnav a.active { color:#111; border-bottom: 3px solid #0b5fff; }
+  h1 { font-size: 1.4rem; margin:.6rem 0; }
+  h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
+  .card { background: #fff; border: 1px solid #e2e5ea; border-radius: 8px;
+          padding: 1.2rem 1.4rem; margin-bottom: 1.2rem; }
+  label { display: block; margin: .6rem 0 .2rem; font-weight: 600; }
+  input[type=file] { width: 100%; box-sizing: border-box; padding: .45rem;
+          border: 1px solid #c9cfd6; border-radius: 6px; background:#fff; }
+  button { margin-top: 1rem; padding: .55rem 1.8rem; background: #0b5fff;
+           color: #fff; border: 0; border-radius: 6px; font-size: 1rem; cursor: pointer; }
+  button:hover { background: #0a50d8; }
+  button:disabled { background:#9bb8f5; cursor:wait; }
+  .mini-btn { margin-top:0; padding: .28rem .8rem; font-size: .85rem; }
+  .btn-secondary { background:#eef1f5; color:#222; }
+  .btn-secondary:hover { background:#e2e7ee; }
+  .btn-danger { background:#c62828; }
+  .btn-danger:hover { background:#a81f1f; }
+  .btn-danger-text { background:#fdecea; color:#a12622; }
+  .btn-danger-text:hover { background:#f8d7d4; }
+  .error { background: #fdecea; border: 1px solid #f5c6c0; color: #a12622;
+           padding: .8rem 1rem; border-radius: 6px; margin-bottom: 1rem;
+           white-space: pre-line; line-height: 1.5; }
+  .ok { background: #e8f5e9; border: 1px solid #c8e6c9; color: #1b5e20;
+        padding: .8rem 1rem; border-radius: 6px; margin-bottom: 1rem;
+        white-space: pre-line; line-height: 1.5; }
+  table { border-collapse: collapse; width: 100%; margin-top: .6rem; }
+  th, td { border: 1px solid #e2e5ea; padding: .4rem .6rem; text-align: left;
+           font-size: .92rem; vertical-align: top; }
+  th { background: #f0f2f5; }
+  .hint { color: #666; font-size: .85rem; margin-top: .3rem; line-height:1.6; }
+  code { background: #f0f2f5; padding: 0 .3rem; border-radius: 4px;
+         word-break: break-all; }
+  .stats-grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr));
+                gap:.8rem; margin-bottom:1.2rem; }
+  .stat { background:#fff; border:1px solid #e2e5ea; border-radius:8px; padding:.9rem 1rem; }
+  .stat .num { font-size:1.55rem; font-weight:700; color:#0b3d91; }
+  .stat .label { color:#555; font-size:.85rem; margin-top:.15rem; }
+  .stat .sub { color:#888; font-size:.78rem; margin-top:.2rem; }
+  a.btn-link { display:inline-block; margin-top:.6rem; padding:.55rem 1.6rem;
+               background:#0b5fff; color:#fff; border-radius:6px; text-decoration:none; font-weight:600; }
+  a.btn-link:hover { background:#0a50d8; }
+  a.btn-link.disabled { background:#b9c2cf; pointer-events:none; }
+  .workbench-head { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; }
+  .workbench-head button { margin-top:0; }
+  .muted { color:#888; }
+  .drop-hint { border:1px dashed #b9c2cf; border-radius:6px; padding:.7rem; margin-top:.5rem;
+               color:#666; font-size:.85rem; text-align:center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="topnav">
+    <span class="brand">Android Sparse 工位工具</span>
+    <a href="{{ url_for('index') }}">镜像拆分</a>
+    <a href="{{ url_for('merge_landing') }}" class="active">合包回传（合包单）</a>
+  </nav>
+
+  {% if state is none %}
+  <h1>合包单：分批回传分片 / ZIP 的校验与合并</h1>
+  <div class="card">
+    <p>工位分批回传的 <b>v1.0 sparse 分片</b>或<b>未加密 ZIP</b> 常乱序、含重传片。
+       新建一张合包单后，可分多批上传：</p>
+    <ul class="hint" style="font-size:.92rem">
+      <li>同一逻辑块被多片同内容写入时自动去重（RAW 与 FILL 按展开后的字节跨类型比对）；</li>
+      <li>内容不同会报出<b>冲突块号与分片名</b>，整批退回，已收分片不受影响；</li>
+      <li>坏魔数、坏 ZIP、块长/块数不符、截断、尾字节、空包、盘大小不一都会指明出错项并退回当批；</li>
+      <li>可随时撤片或清空；撤片后其余分片写过的块仍保留；</li>
+      <li>有分片后展示已写块、去重块与空洞区间，并可下载单份规范化 v1.0 母包，
+          合回写盘与原镜像逐字节一致。</li>
+    </ul>
+    <form method="post" action="{{ url_for('merge_create_form') }}">
+      <button type="submit">新建合包单</button>
+    </form>
+    <div class="hint">也可以先回到 <a href="{{ url_for('index') }}">镜像拆分</a> 把原镜像拆成分片；
+      样本与生成工具见 <code>samples/merge/</code> 与 <code>tools/make_merge_samples.py</code>。</div>
+  </div>
+  {% else %}
+  <script id="initial-state" type="application/json">{{ state|tojson }}</script>
+  <div id="merge-app" data-oid="{{ state.order_id }}">
+    <h1>合包单 <code>{{ state.order_id[:8] }}</code>…</h1>
+
+    <div class="card">
+      <div class="workbench-head">
+        <div>
+          <h2>状态总览</h2>
+          <div class="hint" id="diskInfo"></div>
+        </div>
+        <button type="button" id="refreshBtn" class="btn-secondary mini-btn" style="padding:.5rem 1.1rem">刷新状态</button>
+      </div>
+      <div id="bannerSlot">
+        {% if error %}<div class="error">{{ error }}</div>{% endif %}
+        {% if message %}<div class="ok">{{ message }}</div>{% endif %}
+      </div>
+      <div class="stats-grid" id="statsGrid"></div>
+    </div>
+
+    <div class="card">
+      <h2>分批上传分片 / ZIP</h2>
+      <form id="batchForm" method="post"
+            action="{{ url_for('merge_upload_form', oid=state.order_id) }}"
+            enctype="multipart/form-data">
+        <label for="files">选择本批文件（可一次多选；每批整体校验、整体提交）</label>
+        <input type="file" id="files" name="files" multiple
+               accept=".sparse,.zip,application/zip,application/octet-stream">
+        <div class="drop-hint" id="dropHint">也可把多个 .sparse / .zip 文件拖到此处</div>
+        <div class="hint">
+          仅接受符合 v1.0 限定的分片：主版本 1 / 次版本 0、文件头 28 字节、块头 12 字节、
+          块大小 4096、文件头校验和 0，且只含 RAW / FILL / DONT_CARE。
+          ZIP 须为<b>未加密</b>包，其每个成员都按分片校验，错误项会显示为
+          <code>ZIP名!成员名</code>。单请求上传上限 {{ max_upload_mb }} MiB。
+        </div>
+        <button type="submit" id="uploadBtn">上传本批</button>
+        <span class="hint" id="busyHint" style="display:none;margin-left:.8rem">正在解析、比对并合并，请稍候…</span>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>空洞区间（没有任何分片写入的逻辑块，母包中以 DONT_CARE 跳过）</h2>
+      <div id="holesBox"></div>
+    </div>
+
+    <div class="card">
+      <h2>已收分片</h2>
+      <table>
+        <thead>
+          <tr><th>分片 / ZIP 成员</th><th>文件大小</th><th>块段数</th><th>写入块</th>
+              <th>接收时间</th><th>操作</th></tr>
+        </thead>
+        <tbody id="shardBody">
+          {% for s in state.shards %}
+          <tr>
+            <td><code>{{ s.name }}</code></td>
+            <td>{{ '{:,}'.format(s.size) }}</td>
+            <td>{{ s.chunks }}</td>
+            <td>{{ s.writes }}</td>
+            <td>{{ s.added_at | datetime }}</td>
+            <td>
+              <form method="post" class="withdraw-form"
+                    action="{{ url_for('merge_withdraw_form', oid=state.order_id, sid=s.id) }}">
+                <button type="submit" class="mini-btn btn-danger-text">撤片</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="muted">尚未收到分片。上传第一批分片或 ZIP 后，这里会列出每个分片，可单独撤片。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <form id="clearForm" method="post"
+            action="{{ url_for('merge_clear_form', oid=state.order_id) }}"
+            style="margin-top:.9rem">
+        <button type="submit" class="btn-danger">清空合包单</button>
+        <span class="hint" style="margin-left:.8rem">删除全部分片与合并结果（不可撤销）；撤单个分片请用表中“撤片”。</span>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>下载单份 v1.0 母包</h2>
+      <a id="masterLink" class="btn-link"
+         href="{{ url_for('merge_api_master', oid=state.order_id) }}">下载母包（.sparse）</a>
+      <div class="hint">
+        母包为单一合法 v1.0 sparse 镜像，逻辑盘大小与各分片一致：未写区跳过；
+        整块为重复 4 字节图案的 RAW 无损改用 FILL；相邻同值 FILL 合并、相邻空洞合并。
+        用 <code>simg2img 母包.sparse /dev/sdX</code> 写盘后与原镜像逐字节一致。
+        下载使用固定快照，<b>下载过程中补传、撤片或清空都不会影响本次输出</b>。
+        合包单在服务器上保留 1 小时（<code>MERGE_TTL_SEC</code> 可调）。
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  var initialEl = document.getElementById('initial-state');
+  var app = document.getElementById('merge-app');
+  if (!initialEl || !app) return;
+  var OID = app.getAttribute('data-oid');
+  var state = JSON.parse(initialEl.textContent);
+  var busy = false;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch];
+    });
+  }
+  function fmtBytes(n) { return Number(n || 0).toLocaleString('zh-CN') + ' 字节'; }
+  function fmtTime(t) {
+    try { return new Date(Number(t) * 1000).toLocaleString('zh-CN'); }
+    catch (e) { return ''; }
+  }
+  function banner(kind, text) {
+    var slot = document.getElementById('bannerSlot');
+    if (!slot) return;
+    var div = document.createElement('div');
+    div.className = kind === 'ok' ? 'ok' : 'error';
+    div.textContent = text;
+    slot.innerHTML = '';
+    slot.appendChild(div);
+  }
+  function api(path, opts) {
+    return fetch(path, opts || {}).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (data) {
+        return { ok: r.ok, status: r.status, data: data };
+      });
+    });
+  }
+  function setBusy(v) {
+    busy = v;
+    var btn = document.getElementById('uploadBtn');
+    var hint = document.getElementById('busyHint');
+    if (btn) btn.disabled = v;
+    if (hint) hint.style.display = v ? 'inline' : 'none';
+  }
+
+  function render() {
+    var total = state.total_blks;
+    document.getElementById('diskInfo').textContent = total
+      ? ('逻辑盘：' + total.toLocaleString('zh-CN') + ' 个 4 KiB 块（'
+         + fmtBytes(state.logical_bytes) + '）；分片须盘大小一致。')
+      : '尚未确定逻辑盘大小（首批分片写入后确定）。';
+
+    var cards = [
+      { num: state.shard_count, label: '已收分片（含 ZIP 成员）', sub: '可分批上传、可撤片' },
+      { num: state.written_blocks, label: '已写块（去重后）',
+        sub: total ? ('占逻辑盘 ' + (total ? (100 * state.written_blocks / total).toFixed(3) : '0') + '%') : '' },
+      { num: state.dedup_blocks, label: '去重块（多片同内容）',
+        sub: '额外重复写入 ' + state.duplicate_writes + ' 块次' },
+      { num: state.hole_blocks, label: '空洞块',
+        sub: state.hole_range_count + ' 段连续区间' }
+    ];
+    document.getElementById('statsGrid').innerHTML = cards.map(function (c) {
+      return '<div class="stat"><div class="num">' + c.num.toLocaleString('zh-CN')
+        + '</div><div class="label">' + esc(c.label) + '</div>'
+        + (c.sub ? '<div class="sub">' + esc(c.sub) + '</div>' : '') + '</div>';
+    }).join('');
+
+    var holes = document.getElementById('holesBox');
+    if (!state.shard_count) {
+      holes.innerHTML = '<div class="hint">上传分片后，这里会列出所有未写的连续块区间。</div>';
+    } else if (!state.hole_ranges.length) {
+      holes.innerHTML = '<div class="ok" style="margin-bottom:0">全部逻辑块均已被写入，没有空洞。</div>';
+    } else {
+      holes.innerHTML = '<table><thead><tr><th>空洞区间（逻辑块号，从 0 开始）</th><th>块数</th></tr></thead><tbody>'
+        + state.hole_ranges.map(function (r) {
+            return '<tr><td><code>第 ' + r.start + ' – ' + r.end + ' 块</code></td>'
+              + '<td>' + r.blocks.toLocaleString('zh-CN') + ' 块</td></tr>';
+          }).join('') + '</tbody></table>';
+    }
+
+    var body = document.getElementById('shardBody');
+    if (!state.shards.length) {
+      body.innerHTML = '<tr><td colspan="6" class="muted">尚未收到分片。</td></tr>';
+    } else {
+      body.innerHTML = state.shards.map(function (s) {
+        return '<tr><td><code title="' + esc(s.name) + '">' + esc(s.name) + '</code></td>'
+          + '<td>' + fmtBytes(s.size) + '</td>'
+          + '<td>' + s.chunks + '</td><td>' + s.writes + '</td>'
+          + '<td>' + esc(fmtTime(s.added_at)) + '</td>'
+          + '<td><button type="button" class="mini-btn btn-danger-text" '
+          + 'data-withdraw="' + esc(s.id) + '" data-name="' + esc(s.name) + '">撤片</button></td></tr>';
+      }).join('');
+    }
+
+    var link = document.getElementById('masterLink');
+    if (state.written_blocks > 0 && total) {
+      link.href = '/merge/api/orders/' + OID + '/master';
+      link.classList.remove('disabled');
+      link.setAttribute('download', '');
+    } else {
+      link.removeAttribute('href');
+      link.classList.add('disabled');
+    }
+  }
+
+  document.getElementById('batchForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var input = document.getElementById('files');
+    if (!input.files || !input.files.length) {
+      banner('error', '请先选择至少一个分片或 ZIP 文件。');
+      return;
+    }
+    var fd = new FormData();
+    for (var i = 0; i < input.files.length; i++) fd.append('files', input.files[i]);
+    setBusy(true);
+    api('/merge/api/orders/' + OID + '/batches', { method: 'POST', body: fd })
+      .then(function (res) {
+        if (res.ok && res.data && res.data.ok) {
+          state = res.data.state;
+          input.value = '';
+          var labels = (res.data.added_labels || []).slice(0, 5).join('、');
+          banner('ok', '本批已接收 ' + (res.data.added_labels || []).length
+            + ' 个分片（' + labels + '），写入 ' + res.data.write_occurrences
+            + ' 个块次；重复内容已去重。');
+          render();
+        } else {
+          var d = res.data || {};
+          banner('error', d.error || ('上传失败（HTTP ' + res.status + '），本批已退回，已收分片不变。'));
+          if (d.state) { state = d.state; render(); }
+        }
+      })
+      .catch(function (e) {
+        banner('error', '请求失败：' + e + '；服务仍在运行，已收分片不变，可重试本批。');
+      })
+      .finally(function () { setBusy(false); });
+  });
+
+  document.getElementById('shardBody').addEventListener('click', function (ev) {
+    var btn = ev.target.closest ? ev.target.closest('button[data-withdraw]') : null;
+    if (!btn) return;
+    var sid = btn.getAttribute('data-withdraw');
+    var name = btn.getAttribute('data-name') || sid;
+    if (!window.confirm('确定撤下分片「' + name + '」？\n该分片独占的块会被移除；其余分片写过的块仍保留。')) return;
+    btn.disabled = true;
+    api('/merge/api/orders/' + OID + '/shards/' + sid + '/withdraw', { method: 'POST' })
+      .then(function (res) {
+        if (res.ok && res.data && res.data.ok) {
+          state = res.data.state;
+          banner('ok', '已撤下分片「' + name + '」；其余分片写过的块均保留。');
+          render();
+        } else {
+          banner('error', (res.data && res.data.error) || '撤片失败');
+          btn.disabled = false;
+        }
+      })
+      .catch(function (e) { banner('error', '撤片请求失败：' + e); btn.disabled = false; });
+  });
+
+  document.getElementById('clearForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    if (!window.confirm('确定清空当前合包单的全部分片与合并结果？此操作不可撤销。')) return;
+    api('/merge/api/orders/' + OID + '/clear', { method: 'POST' })
+      .then(function (res) {
+        if (res.ok && res.data && res.data.ok) {
+          state = res.data.state;
+          banner('ok', '合包单已清空，可以开始新的分批上传。');
+          render();
+        } else {
+          banner('error', (res.data && res.data.error) || '清空失败');
+        }
+      })
+      .catch(function (e) { banner('error', '清空请求失败：' + e); });
+  });
+
+  document.getElementById('refreshBtn').addEventListener('click', refresh);
+  function refresh() {
+    if (busy) return;
+    api('/merge/api/orders/' + OID).then(function (res) {
+      if (res.ok && res.data && res.data.ok) { state = res.data.state; render(); }
+    });
+  }
+  setInterval(refresh, 15000);
+
+  var link = document.getElementById('masterLink');
+  link.addEventListener('click', function (ev) {
+    if (link.classList.contains('disabled')) {
+      ev.preventDefault();
+      banner('error', '合包单还没有已写块，请先上传分片。');
+    }
+  });
+
+  // 拖拽上传：把拖入的文件赋给文件输入框
+  var hint = document.getElementById('dropHint');
+  var fileInput = document.getElementById('files');
+  ['dragenter', 'dragover'].forEach(function (t) {
+    hint.addEventListener(t, function (ev) { ev.preventDefault(); hint.style.background = '#e8f0fe'; });
+  });
+  ['dragleave', 'drop'].forEach(function (t) {
+    hint.addEventListener(t, function (ev) { ev.preventDefault(); hint.style.background = ''; });
+  });
+  hint.addEventListener('drop', function (ev) {
+    if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+      try { fileInput.files = ev.dataTransfer.files; } catch (e) { /* 某些浏览器不允许赋值 */ }
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

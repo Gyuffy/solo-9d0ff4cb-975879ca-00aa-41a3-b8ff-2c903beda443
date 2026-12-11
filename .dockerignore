@@ -1,7 +1,10 @@
 .git
 .venv
+.pylibs
+.pytest_cache
 __pycache__
 *.pyc
+*.log
 tests
 tools
 samples

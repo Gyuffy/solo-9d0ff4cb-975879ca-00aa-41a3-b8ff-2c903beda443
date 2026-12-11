@@ -7,9 +7,13 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # 上传文件大小上限（MiB）与分片任务保留时间（秒）
+      # 上传文件大小上限（MiB）与拆分任务保留时间（秒）
       MAX_UPLOAD_MB: "4096"
       JOB_TTL_SEC: "3600"
+      # 合包单目录、保留时间（秒）与单个 ZIP 成员解压上限（MiB）
+      MERGE_DIR: "/tmp/sparse-merge-orders"
+      MERGE_TTL_SEC: "3600"
+      MERGE_MAX_MEMBER_MB: "4096"
     tmpfs:
       - /tmp
     restart: unless-stopped

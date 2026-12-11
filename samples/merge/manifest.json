@@ -1,0 +1,85 @@
+{
+  "disk-64g.sparse": {
+    "total_blks": 16777216,
+    "logical_bytes": 68719476736,
+    "blk_sz": 4096,
+    "raw_blocks": 24576,
+    "raw_bytes": 100663296,
+    "fill_blocks": 101,
+    "written_blocks": 24677,
+    "layout": [
+      {
+        "kind": "care",
+        "blocks": 1000000
+      },
+      {
+        "kind": "raw",
+        "blocks": 4096
+      },
+      {
+        "kind": "care",
+        "blocks": 2000000
+      },
+      {
+        "kind": "raw",
+        "blocks": 8192
+      },
+      {
+        "kind": "fill",
+        "blocks": 100
+      },
+      {
+        "kind": "care",
+        "blocks": 500000
+      },
+      {
+        "kind": "raw",
+        "blocks": 12288
+      },
+      {
+        "kind": "care",
+        "blocks": 3000000
+      },
+      {
+        "kind": "fill",
+        "blocks": 1
+      },
+      {
+        "kind": "care",
+        "blocks": 10252539
+      }
+    ]
+  },
+  "raw-96m-retrans.zip": {
+    "parts": [
+      "disk-64g.part-001-of-013.sparse",
+      "disk-64g.part-002-of-013.sparse",
+      "disk-64g.part-003-of-013.sparse",
+      "disk-64g.part-004-of-013.sparse",
+      "disk-64g.part-005-of-013.sparse",
+      "disk-64g.part-006-of-013.sparse",
+      "disk-64g.part-007-of-013.sparse",
+      "disk-64g.part-008-of-013.sparse",
+      "disk-64g.part-009-of-013.sparse",
+      "disk-64g.part-010-of-013.sparse",
+      "disk-64g.part-011-of-013.sparse",
+      "disk-64g.part-012-of-013.sparse",
+      "disk-64g.part-013-of-013.sparse"
+    ],
+    "retrans_copies": 2,
+    "expected_written_blocks": 24677
+  },
+  "conflict": {
+    "conflict_block": 2,
+    "conflict_files": [
+      "conflict-a.sparse",
+      "conflict-b.sparse"
+    ]
+  },
+  "error_samples": [
+    "bad.zip",
+    "inner-truncated.sparse",
+    "inner-truncated.zip",
+    "empty.zip"
+  ]
+}

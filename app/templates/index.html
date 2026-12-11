@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Android Sparse 镜像分片工具</title>
+<style>
+  body { font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+         margin: 0; background: #f5f6f8; color: #222; }
+  .wrap { max-width: 920px; margin: 2rem auto; padding: 0 1rem; }
+  h1 { font-size: 1.4rem; }
+  .card { background: #fff; border: 1px solid #e2e5ea; border-radius: 8px;
+          padding: 1.2rem 1.4rem; margin-bottom: 1.2rem; }
+  label { display: block; margin: .6rem 0 .2rem; font-weight: 600; }
+  input[type=file], input[type=text] { width: 100%; box-sizing: border-box;
+          padding: .45rem; border: 1px solid #c9cfd6; border-radius: 6px; }
+  button { margin-top: 1rem; padding: .55rem 1.8rem; background: #0b5fff;
+           color: #fff; border: 0; border-radius: 6px; font-size: 1rem; cursor: pointer; }
+  button:hover { background: #0a50d8; }
+  .error { background: #fdecea; border: 1px solid #f5c6c0; color: #a12622;
+           padding: .8rem 1rem; border-radius: 6px; margin-bottom: 1rem; }
+  .ok { background: #e8f5e9; border: 1px solid #c8e6c9; color: #1b5e20;
+        padding: .8rem 1rem; border-radius: 6px; margin-bottom: 1rem; }
+  table { border-collapse: collapse; width: 100%; margin-top: .6rem; }
+  th, td { border: 1px solid #e2e5ea; padding: .4rem .6rem; text-align: left;
+           font-size: .92rem; }
+  th { background: #f0f2f5; }
+  .hint { color: #666; font-size: .85rem; margin-top: .3rem; }
+  code { background: #f0f2f5; padding: 0 .3rem; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Android Sparse 镜像分片工具</h1>
+
+  <div class="card">
+    <form method="post" action="{{ url_for('split') }}" enctype="multipart/form-data">
+      <label for="image">镜像文件</label>
+      <input type="file" id="image" name="image" required>
+      <div class="hint">限 v1.0 sparse 镜像：块大小 4 KiB、文件头校验和为 0，仅含 RAW / FILL / DONT_CARE 块。上传上限 {{ max_upload_mb }} MiB。</div>
+      <label for="limit">单片字节上限</label>
+      <input type="text" id="limit" name="limit" placeholder="例如 4194304 或 4M"
+             value="{{ limit_value or '' }}" required>
+      <div class="hint">单位为字节，可带 K / M / G 后缀（1 K = 1024 字节）。</div>
+      <button type="submit">拆分</button>
+    </form>
+  </div>
+
+  {% if error %}
+  <div class="error">
+    <strong>无法出片：</strong>{{ error }}<br>
+    整组分片未生成，请更换镜像或调整上限后重试。
+  </div>
+  {% endif %}
+
+  {% if result %}
+  <div class="ok">
+    拆分成功：共 {{ result.pieces|length }} 片。每片都是可单独读取的 v1.0 sparse 镜像，
+    逻辑盘大小与原镜像相同（{{ result.total_blks }} 块 / {{ '{:,}'.format(result.logical_bytes) }} 字节），
+    且每片都不超过设定的单片上限。
+  </div>
+  <div class="card">
+    <div>
+      原镜像共 {{ result.total_chunks }} 个块，规范化后 {{ result.norm_chunks }} 个段
+      {% if result.converted_blocks %}；其中 {{ result.converted_blocks }} 个逻辑块
+      （{{ result.converted_runs }} 段）由 RAW 无损转为 FILL{% endif %}。
+    </div>
+    <table>
+      <tr><th>分片文件</th><th>大小（字节）</th><th>写入块范围</th><th>块数</th><th>下载</th></tr>
+      {% for p in result.pieces %}
+      <tr>
+        <td><code>{{ p.name }}</code></td>
+        <td>{{ '{:,}'.format(p.size) }}</td>
+        <td>
+          {% if p.writes %}第 {{ p.start_block }} – {{ p.end_block - 1 }} 块（共 {{ p.writes }} 块）
+          {% else %}—（全部跳过）{% endif %}
+        </td>
+        <td>{{ p.chunks }}</td>
+        <td><a href="{{ url_for('download', job=result.job, name=p.name) }}">下载</a></td>
+      </tr>
+      {% endfor %}
+    </table>
+    <p><a href="{{ url_for('download', job=result.job, name=result.zip_name) }}">打包下载全部分片（ZIP）</a></p>
+    <div class="hint">
+      将各片按任意顺序写入同一目标盘（例如 <code>simg2img 文件名 /dev/sdX</code>）：
+      原镜像指定的数据写在原位置，每块只写一次，跳过的位置保留盘上原值。
+      分片文件在服务器上保留 1 小时。
+    </div>
+  </div>
+  {% endif %}
+</div>
+</body>
+</html>

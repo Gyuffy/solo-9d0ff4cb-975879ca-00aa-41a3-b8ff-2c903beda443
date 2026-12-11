@@ -1,0 +1,15 @@
+name: sparse-splitter
+
+services:
+  web:
+    build: .
+    image: sparse-splitter:latest
+    ports:
+      - "8080:8080"
+    environment:
+      # 上传文件大小上限（MiB）与分片任务保留时间（秒）
+      MAX_UPLOAD_MB: "4096"
+      JOB_TTL_SEC: "3600"
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
